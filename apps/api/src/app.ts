@@ -7,6 +7,10 @@ import { prisma } from "./db";
 import { errorHandler, notFound } from "./lib/error";
 import { authRouter } from "./auth/routes";
 import { requireAuth } from "./auth/session";
+import { accountsRouter } from "./modules/accounts/routes";
+import { recipientsRouter } from "./modules/recipients/routes";
+import { transactionsRouter } from "./modules/transactions/routes";
+import { transfersRouter } from "./modules/transfers/routes";
 
 export function createApp() {
   const app = express();
@@ -47,6 +51,10 @@ export function createApp() {
     res.json({ status: "ok" });
   });
   api.use("/auth", authRouter);
+  api.use("/accounts", requireAuth, accountsRouter);
+  api.use("/transactions", requireAuth, transactionsRouter);
+  api.use("/recipients", requireAuth, recipientsRouter);
+  api.use("/transfers", requireAuth, transfersRouter);
   api.use(notFound);
   app.use("/api", api);
 
