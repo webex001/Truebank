@@ -11,6 +11,7 @@ import { accountsRouter } from "./modules/accounts/routes";
 import { recipientsRouter } from "./modules/recipients/routes";
 import { transactionsRouter } from "./modules/transactions/routes";
 import { transfersRouter } from "./modules/transfers/routes";
+import { eventsRouter } from "./realtime/routes";
 
 export function createApp() {
   const app = express();
@@ -51,6 +52,7 @@ export function createApp() {
     res.json({ status: "ok" });
   });
   api.use("/auth", authRouter);
+  api.use("/events", eventsRouter);
   api.use("/accounts", requireAuth, accountsRouter);
   api.use("/transactions", requireAuth, transactionsRouter);
   api.use("/recipients", requireAuth, recipientsRouter);
