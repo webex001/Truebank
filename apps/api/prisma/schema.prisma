@@ -1,0 +1,168 @@
+// Truebank data model.
+//
+// Money is always stored as an integer number of minor units (pence / cents)
+// to avoid floating point rounding errors.
+//
+// Ledger rule: an account's balanceMinor always equals the sum of its
+// transactions. Every write that changes a balance also inserts the matching
+// transaction inside the same database transaction.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum AccountType {
+  CURRENT
+  SAVINGS
+}
+
+enum Currency {
+  GBP
+  EUR
+}
+
+enum TransactionType {
+  CARD_PAYMENT
+  DIRECT_DEBIT
+  SALARY
+  DEPOSIT
+  REFUND
+  TRANSFER_IN
+  TRANSFER_OUT
+  LOAN_REPAYMENT
+}
+
+/// Card payments start PENDING (authorised, money held) and later settle
+/// (COMPLETED) or are released (REVERSED). Everything else is COMPLETED at once.
+enum TransactionStatus {
+  PENDING
+  COMPLETED
+  REVERSED
+}
+
+enum Category {
+  GROCERIES
+  EATING_OUT
+  TRANSPORT
+  BILLS
+  SHOPPING
+  ENTERTAINMENT
+  INCOME
+  TRANSFERS
+  LOANS
+  OTHER
+}
+
+enum LoanStatus {
+  ACTIVE
+  SETTLED
+}
+
+model User {
+  id           String    @id @default(uuid())
+  email        String    @unique
+  passwordHash String
+  firstName    String
+  lastName     String
+  createdAt    DateTime  @default(now())
+  accounts     Account[]
+  loans        Loan[]
+}
+
+model Account {
+  id                String        @id @default(uuid())
+  userId            String
+  user              User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name              String
+  type              AccountType
+  currency          Currency
+  sortCode          String
+  accountNumber     String        @unique
+  // The available balance: completed transactions plus pending card holds.
+  // Reversed transactions are excluded (their hold was released).
+  balanceMinor      Int           @default(0)
+  createdAt         DateTime      @default(now())
+  transactions      Transaction[]
+  outgoingTransfers Transfer[]    @relation("TransferFrom")
+  incomingTransfers Transfer[]    @relation("TransferTo")
+
+  @@index([userId])
+}
+
+model Transaction {
+  id           String            @id @default(uuid())
+  accountId    String
+  account      Account           @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  // Positive = money in, negative = money out.
+  amountMinor  Int
+  currency     Currency
+  description  String
+  counterparty String?
+  category     Category
+  type         TransactionType
+  status       TransactionStatus @default(COMPLETED)
+  // When a pending transaction settled or was reversed. Null if it was never pending.
+  settledAt    DateTime?
+  transferId   String?
+  transfer     Transfer?         @relation(fields: [transferId], references: [id])
+  createdAt    DateTime          @default(now())
+
+  @@index([accountId, createdAt(sort: Desc)])
+  // Lets the settlement job find old pending card payments quickly.
+  @@index([status, createdAt])
+}
+
+model Transfer {
+  id             String        @id @default(uuid())
+  fromAccountId  String
+  fromAccount    Account       @relation("TransferFrom", fields: [fromAccountId], references: [id])
+  toAccountId    String
+  toAccount      Account       @relation("TransferTo", fields: [toAccountId], references: [id])
+  amountMinor    Int
+  currency       Currency
+  reference      String
+  // Sent by the client so a retried request (double click, flaky network)
+  // can never move the money twice.
+  idempotencyKey String        @unique
+  createdAt      DateTime      @default(now())
+  transactions   Transaction[]
+}
+
+model Loan {
+  id                  String           @id @default(uuid())
+  userId              String
+  user                User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  productName         String
+  currency            Currency
+  principalMinor      Int
+  outstandingMinor    Int
+  // Annual percentage rate in basis points: 790 = 7.90%.
+  aprBps              Int
+  termMonths          Int
+  monthlyPaymentMinor Int
+  startDate           DateTime
+  status              LoanStatus       @default(ACTIVE)
+  createdAt           DateTime         @default(now())
+  instalments         LoanInstalment[]
+
+  @@index([userId])
+}
+
+model LoanInstalment {
+  id             String    @id @default(uuid())
+  loanId         String
+  loan           Loan      @relation(fields: [loanId], references: [id], onDelete: Cascade)
+  number         Int
+  dueDate        DateTime
+  principalMinor Int
+  interestMinor  Int
+  totalMinor     Int
+  paidAt         DateTime?
+
+  @@unique([loanId, number])
+}
