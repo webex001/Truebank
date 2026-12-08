@@ -5,6 +5,8 @@ import helmet from "helmet";
 import { config } from "./config";
 import { prisma } from "./db";
 import { errorHandler, notFound } from "./lib/error";
+import { authRouter } from "./auth/routes";
+import { requireAuth } from "./auth/session";
 
 export function createApp() {
   const app = express();
@@ -44,7 +46,7 @@ export function createApp() {
     await prisma.$queryRaw`SELECT 1`;
     res.json({ status: "ok" });
   });
-  // ROUTES GO HERE (chapters 6 to 9)
+  api.use("/auth", authRouter);
   api.use(notFound);
   app.use("/api", api);
 
