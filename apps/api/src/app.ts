@@ -2,18 +2,27 @@ import compression from "compression";
 import cookieParser from "cookie-parser";
 import express, { Router } from "express";
 import helmet from "helmet";
+import { existsSync, readFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import swaggerUi from "swagger-ui-express";
+import { parse as parseYaml } from "yaml";
+import { authRouter } from "./auth/routes";
+import { requireAuth } from "./auth/session";
 import { config } from "./config";
 import { prisma } from "./db";
 import { errorHandler, notFound } from "./lib/error";
-import { authRouter } from "./auth/routes";
-import { requireAuth } from "./auth/session";
 import { accountsRouter } from "./modules/accounts/routes";
+import { dashboardRouter } from "./modules/dashboard/routes";
+import { loansRouter } from "./modules/loans/routes";
 import { recipientsRouter } from "./modules/recipients/routes";
 import { transactionsRouter } from "./modules/transactions/routes";
 import { transfersRouter } from "./modules/transfers/routes";
 import { eventsRouter } from "./realtime/routes";
-import { dashboardRouter } from "./modules/dashboard/routes";
-import { loansRouter } from "./modules/loans/routes";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+// Works from src/ (dev, tests) and dist/ (production build).
+const openApiPath = path.resolve(here, "../openapi.yaml");
 
 export function createApp() {
   const app = express();
@@ -61,8 +70,32 @@ export function createApp() {
   api.use("/transfers", requireAuth, transfersRouter);
   api.use("/loans", requireAuth, loansRouter);
   api.use("/dashboard", requireAuth, dashboardRouter);
+
+  if (existsSync(openApiPath)) {
+    const spec = parseYaml(readFileSync(openApiPath, "utf8"));
+    api.get("/openapi.json", (_req, res) => {
+      res.json(spec);
+    });
+    api.use(
+      "/docs",
+      swaggerUi.serve,
+      swaggerUi.setup(spec, { customSiteTitle: "Truebank API" }),
+    );
+  }
   api.use(notFound);
   app.use("/api", api);
+
+  // In production the API also serves the built React app (single origin).
+  const webDist = config.WEB_DIST_DIR;
+  if (webDist && existsSync(webDist)) {
+    app.use(
+      express.static(webDist, { index: false, maxAge: "1y", immutable: true }),
+    );
+    app.get(/^(?!\/api\/).*/, (_req, res) => {
+      res.set("Cache-Control", "no-cache");
+      res.sendFile(path.join(webDist, "index.html"));
+    });
+  }
 
   app.use(errorHandler);
   return app;

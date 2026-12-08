@@ -1,0 +1,599 @@
+openapi: 3.1.0
+info:
+  title: Truebank API
+  version: 1.0.0
+  description: |
+    REST API for Truebank. This file is the contract between frontend and backend:
+    the frontend's TypeScript types are generated from it (`npm run gen:api-types`).
+
+    Conventions:
+    - Money is an integer in minor units (pence/cents) in fields ending `Minor`.
+    - Authentication is an httpOnly session cookie set by `/auth/login` or `/auth/register`.
+    - Errors use `{ "error": { "code": "...", "message": "..." } }`. `code` is stable; `message` is English.
+servers:
+  - url: /api
+tags:
+  - name: Auth
+  - name: Accounts
+  - name: Transactions
+  - name: Transfers
+  - name: Loans
+  - name: Dashboard
+  - name: Realtime
+security:
+  - session: []
+paths:
+  /auth/register:
+    post:
+      tags: [Auth]
+      summary: Create an account (also opens a GBP and a EUR account with a welcome balance)
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RegisterRequest" }
+      responses:
+        "201": { $ref: "#/components/responses/UserResponse" }
+        "400": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+  /auth/login:
+    post:
+      tags: [Auth]
+      summary: Sign in
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LoginRequest" }
+      responses:
+        "200": { $ref: "#/components/responses/UserResponse" }
+        "401": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/Error" }
+  /auth/logout:
+    post:
+      tags: [Auth]
+      summary: Sign out
+      security: []
+      responses:
+        "204": { description: Signed out }
+  /auth/me:
+    get:
+      tags: [Auth]
+      summary: The signed-in user
+      responses:
+        "200": { $ref: "#/components/responses/UserResponse" }
+        "401": { $ref: "#/components/responses/Error" }
+  /accounts:
+    get:
+      tags: [Accounts]
+      summary: List the signed-in user's accounts
+      responses:
+        "200":
+          description: Accounts
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [accounts]
+                properties:
+                  accounts:
+                    type: array
+                    items: { $ref: "#/components/schemas/Account" }
+        "401": { $ref: "#/components/responses/Error" }
+  /transactions:
+    get:
+      tags: [Transactions]
+      summary: Search and page through transactions, newest first
+      parameters:
+        - { name: accountId, in: query, schema: { type: string, format: uuid } }
+        - {
+            name: category,
+            in: query,
+            schema: { $ref: "#/components/schemas/Category" },
+          }
+        - {
+            name: direction,
+            in: query,
+            schema: { type: string, enum: [in, out] },
+          }
+        - {
+            name: status,
+            in: query,
+            schema: { $ref: "#/components/schemas/TransactionStatus" },
+          }
+        - { name: search, in: query, schema: { type: string, maxLength: 100 } }
+        - {
+            name: page,
+            in: query,
+            schema: { type: integer, minimum: 1, default: 1 },
+          }
+        - {
+            name: pageSize,
+            in: query,
+            schema: { type: integer, minimum: 1, maximum: 100, default: 20 },
+          }
+      responses:
+        "200":
+          description: A page of transactions
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TransactionPage" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+  /recipients/lookup:
+    get:
+      tags: [Transfers]
+      summary: Confirmation of Payee, showing who an email belongs to before paying them
+      parameters:
+        - {
+            name: email,
+            in: query,
+            required: true,
+            schema: { type: string, format: email },
+          }
+      responses:
+        "200":
+          description: Recipient found
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Recipient" }
+        "400": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+  /transfers:
+    post:
+      tags: [Transfers]
+      summary: Send money to another Truebank customer
+      description: |
+        Atomic and idempotent. Re-sending the same `idempotencyKey` returns the original
+        transfer with status 200 instead of moving the money again.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TransferRequest" }
+      responses:
+        "201":
+          description: Transfer completed
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TransferResponse" }
+        "200":
+          description: Replay of an earlier request with the same idempotency key
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TransferResponse" }
+        "400": { $ref: "#/components/responses/Error" }
+        "409":
+          description: The idempotency key was already used for a different payment
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorBody" }
+        "404": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+  /loans:
+    get:
+      tags: [Loans]
+      summary: List loans
+      responses:
+        "200":
+          description: Loans
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [loans]
+                properties:
+                  loans:
+                    type: array
+                    items: { $ref: "#/components/schemas/Loan" }
+  /loans/{id}:
+    get:
+      tags: [Loans]
+      summary: A loan with its full repayment schedule
+      parameters:
+        - {
+            name: id,
+            in: path,
+            required: true,
+            schema: { type: string, format: uuid },
+          }
+      responses:
+        "200": { $ref: "#/components/responses/LoanDetailResponse" }
+        "404": { $ref: "#/components/responses/Error" }
+  /loans/{id}/repayments:
+    post:
+      tags: [Loans]
+      summary: Pay the next instalment
+      parameters:
+        - {
+            name: id,
+            in: path,
+            required: true,
+            schema: { type: string, format: uuid },
+          }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [fromAccountId]
+              properties:
+                fromAccountId: { type: string, format: uuid }
+      responses:
+        "201": { $ref: "#/components/responses/LoanDetailResponse" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+  /dashboard:
+    get:
+      tags: [Dashboard]
+      summary: Balances, 30-day spending by category and 6-month cash flow
+      parameters:
+        - {
+            name: currency,
+            in: query,
+            schema: { $ref: "#/components/schemas/Currency" },
+          }
+      responses:
+        "200":
+          description: Dashboard summary
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Dashboard" }
+  /events:
+    get:
+      tags: [Realtime]
+      summary: Server-sent events stream of live account activity
+      description: Emits `transaction.created` and `transaction.updated` (a pending card payment settled or was reversed) events whose data is a `LiveEvent`.
+      responses:
+        "200":
+          description: text/event-stream
+          content:
+            text/event-stream:
+              schema: { $ref: "#/components/schemas/LiveEvent" }
+  /health:
+    get:
+      tags: [Realtime]
+      summary: Liveness and database check
+      security: []
+      responses:
+        "200": { description: OK }
+
+components:
+  securitySchemes:
+    session:
+      type: apiKey
+      in: cookie
+      name: tb_session
+  responses:
+    Error:
+      description: Error
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorBody" }
+    UserResponse:
+      description: User
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [user]
+            properties:
+              user: { $ref: "#/components/schemas/User" }
+    LoanDetailResponse:
+      description: Loan with schedule
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [loan]
+            properties:
+              loan: { $ref: "#/components/schemas/LoanDetail" }
+  schemas:
+    Currency:
+      type: string
+      enum: [GBP, EUR]
+    Category:
+      type: string
+      enum:
+        [
+          GROCERIES,
+          EATING_OUT,
+          TRANSPORT,
+          BILLS,
+          SHOPPING,
+          ENTERTAINMENT,
+          INCOME,
+          TRANSFERS,
+          LOANS,
+          OTHER,
+        ]
+    TransactionType:
+      type: string
+      enum:
+        [
+          CARD_PAYMENT,
+          DIRECT_DEBIT,
+          SALARY,
+          DEPOSIT,
+          REFUND,
+          TRANSFER_IN,
+          TRANSFER_OUT,
+          LOAN_REPAYMENT,
+        ]
+    ErrorBody:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code: { type: string, examples: [INSUFFICIENT_FUNDS] }
+            message: { type: string }
+            details:
+              type: array
+              items:
+                type: object
+                required: [path, message]
+                properties:
+                  path: { type: string }
+                  message: { type: string }
+    RegisterRequest:
+      type: object
+      required: [email, password, firstName, lastName]
+      properties:
+        email: { type: string, format: email }
+        password: { type: string, minLength: 10, maxLength: 128 }
+        firstName: { type: string, minLength: 1, maxLength: 50 }
+        lastName: { type: string, minLength: 1, maxLength: 50 }
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email: { type: string, format: email }
+        password: { type: string }
+    User:
+      type: object
+      required: [id, email, firstName, lastName]
+      properties:
+        id: { type: string, format: uuid }
+        email: { type: string, format: email }
+        firstName: { type: string }
+        lastName: { type: string }
+    Account:
+      type: object
+      required:
+        [
+          id,
+          name,
+          type,
+          currency,
+          sortCode,
+          accountNumber,
+          balanceMinor,
+          pendingMinor,
+          settledBalanceMinor,
+        ]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        type: { type: string, enum: [CURRENT, SAVINGS] }
+        currency: { $ref: "#/components/schemas/Currency" }
+        sortCode: { type: string, examples: ["04-12-34"] }
+        accountNumber: { type: string, examples: ["31000001"] }
+        balanceMinor:
+          type: integer
+          description: Available balance, what can be spent. Pending card payments are already taken off.
+        pendingMinor:
+          type: integer
+          description: Signed total of pending transactions (negative while card payments are held).
+        settledBalanceMinor:
+          type: integer
+          description: Balance of completed transactions only (balanceMinor minus pendingMinor).
+    TransactionStatus:
+      type: string
+      enum: [PENDING, COMPLETED, REVERSED]
+      description: >-
+        Card payments start PENDING (authorised, money held), then become COMPLETED when the
+        merchant settles them or REVERSED when the hold is released. Everything else is COMPLETED.
+    Transaction:
+      type: object
+      required:
+        [
+          id,
+          accountId,
+          amountMinor,
+          currency,
+          description,
+          counterparty,
+          category,
+          type,
+          status,
+          settledAt,
+          createdAt,
+        ]
+      properties:
+        id: { type: string, format: uuid }
+        accountId: { type: string, format: uuid }
+        amountMinor:
+          {
+            type: integer,
+            description: Positive is money in,
+            negative is money out,
+          }
+        currency: { $ref: "#/components/schemas/Currency" }
+        description: { type: string }
+        counterparty: { type: [string, "null"] }
+        category: { $ref: "#/components/schemas/Category" }
+        type: { $ref: "#/components/schemas/TransactionType" }
+        status: { $ref: "#/components/schemas/TransactionStatus" }
+        settledAt:
+          type: [string, "null"]
+          format: date-time
+          description: When a pending transaction completed or was reversed. Null if it was never pending.
+        createdAt: { type: string, format: date-time }
+    TransactionPage:
+      type: object
+      required: [items, total, page, pageSize]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/Transaction" }
+        total: { type: integer }
+        page: { type: integer }
+        pageSize: { type: integer }
+    Recipient:
+      type: object
+      required: [displayName, currencies]
+      properties:
+        displayName: { type: string, examples: ["Sam P."] }
+        currencies:
+          type: array
+          items: { $ref: "#/components/schemas/Currency" }
+    TransferRequest:
+      type: object
+      required: [fromAccountId, recipientEmail, amountMinor, idempotencyKey]
+      properties:
+        fromAccountId: { type: string, format: uuid }
+        recipientEmail: { type: string, format: email }
+        amountMinor: { type: integer, minimum: 1, maximum: 2500000 }
+        reference: { type: string, maxLength: 18 }
+        idempotencyKey: { type: string, format: uuid }
+    Transfer:
+      type: object
+      required:
+        [
+          id,
+          amountMinor,
+          currency,
+          reference,
+          recipientName,
+          fromBalanceMinor,
+          createdAt,
+        ]
+      properties:
+        id: { type: string, format: uuid }
+        amountMinor: { type: integer }
+        currency: { $ref: "#/components/schemas/Currency" }
+        reference: { type: string }
+        recipientName: { type: string }
+        fromBalanceMinor: { type: integer }
+        createdAt: { type: string, format: date-time }
+    TransferResponse:
+      type: object
+      required: [transfer]
+      properties:
+        transfer: { $ref: "#/components/schemas/Transfer" }
+    Instalment:
+      type: object
+      required:
+        [
+          id,
+          number,
+          dueDate,
+          principalMinor,
+          interestMinor,
+          totalMinor,
+          paidAt,
+          status,
+        ]
+      properties:
+        id: { type: string, format: uuid }
+        number: { type: integer }
+        dueDate: { type: string, format: date-time }
+        principalMinor: { type: integer }
+        interestMinor: { type: integer }
+        totalMinor: { type: integer }
+        paidAt: { type: [string, "null"], format: date-time }
+        status: { type: string, enum: [PAID, DUE, OVERDUE, UPCOMING] }
+    Loan:
+      type: object
+      required:
+        [
+          id,
+          productName,
+          currency,
+          principalMinor,
+          outstandingMinor,
+          aprBps,
+          termMonths,
+          monthlyPaymentMinor,
+          startDate,
+          status,
+          paidInstalments,
+          nextInstalment,
+        ]
+      properties:
+        id: { type: string, format: uuid }
+        productName: { type: string }
+        currency: { $ref: "#/components/schemas/Currency" }
+        principalMinor: { type: integer }
+        outstandingMinor: { type: integer }
+        aprBps:
+          { type: integer, description: "APR in basis points (790 = 7.90%)" }
+        termMonths: { type: integer }
+        monthlyPaymentMinor: { type: integer }
+        startDate: { type: string, format: date-time }
+        status: { type: string, enum: [ACTIVE, SETTLED] }
+        paidInstalments: { type: integer }
+        nextInstalment:
+          oneOf:
+            - { $ref: "#/components/schemas/Instalment" }
+            - { type: "null" }
+    LoanDetail:
+      allOf:
+        - { $ref: "#/components/schemas/Loan" }
+        - type: object
+          required: [instalments]
+          properties:
+            instalments:
+              type: array
+              items: { $ref: "#/components/schemas/Instalment" }
+    Dashboard:
+      type: object
+      required: [currency, totals, spendingByCategory, cashflow]
+      properties:
+        currency: { $ref: "#/components/schemas/Currency" }
+        totals:
+          type: array
+          items:
+            type: object
+            required: [currency, balanceMinor, pendingMinor, accountCount]
+            properties:
+              currency: { $ref: "#/components/schemas/Currency" }
+              balanceMinor:
+                { type: integer, description: Total available balance }
+              pendingMinor:
+                {
+                  type: integer,
+                  description: Signed total of pending transactions,
+                }
+              accountCount: { type: integer }
+        spendingByCategory:
+          type: array
+          items:
+            type: object
+            required: [category, amountMinor]
+            properties:
+              category: { $ref: "#/components/schemas/Category" }
+              amountMinor: { type: integer }
+        cashflow:
+          type: array
+          items:
+            type: object
+            required: [month, inMinor, outMinor]
+            properties:
+              month: { type: string, examples: ["2026-11"] }
+              inMinor: { type: integer }
+              outMinor: { type: integer }
+    LiveEvent:
+      type: object
+      required: [type, transaction, accountBalanceMinor]
+      properties:
+        type: { type: string, enum: [transaction.created, transaction.updated] }
+        transaction: { $ref: "#/components/schemas/Transaction" }
+        accountBalanceMinor: { type: integer }

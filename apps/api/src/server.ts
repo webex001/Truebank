@@ -4,8 +4,16 @@ import { config } from "./config";
 import { prisma } from "./db";
 import { startSettlement } from "./simulator/settlement";
 import { startSimulator } from "./simulator/simulator";
+import { seed } from "./seed/seed";
 
 async function main() {
+  if (config.SEED_ON_START && (await prisma.user.count()) === 0) {
+    const { users } = await seed(prisma);
+    console.log(
+      `[seed] empty database seeded with demo users: ${users.join(", ")}`,
+    );
+  }
+
   const server = createApp().listen(config.PORT, () => {
     console.log(
       `Truebank API listening on http://localhost:${config.PORT} (docs: /api/docs)`,
