@@ -1,15 +1,41 @@
+import { lazy } from "react";
 import { Route, Routes } from "react-router";
 import { RedirectIfSignedIn, RequireAuth } from "./auth/RequireAuth";
 import { AppLayout } from "./components/AppLayout";
-import { PageHeader } from "./components/PageHeader";
 import { SignInPage } from "./features/auth/SignInPage";
 import { SignUpPage } from "./features/auth/SignUpPage";
 import { NotFoundPage } from "./NotFoundPage";
 
-// Temporary: the real pages are built in Chapter 13.
-function ComingSoon({ title }: { title: string }) {
-  return <PageHeader title={title} subtitle="Coming in Chapter 13" />;
-}
+// Each signed-in page is its own chunk, downloaded on first visit. The sign-in
+// page stays in the main bundle because it's where most sessions start.
+const DashboardPage = lazy(() =>
+  import("./features/dashboard/DashboardPage").then((m) => ({
+    default: m.DashboardPage,
+  })),
+);
+const AccountsPage = lazy(() =>
+  import("./features/accounts/AccountsPage").then((m) => ({
+    default: m.AccountsPage,
+  })),
+);
+const TransactionsPage = lazy(() =>
+  import("./features/transactions/TransactionsPage").then((m) => ({
+    default: m.TransactionsPage,
+  })),
+);
+const TransferPage = lazy(() =>
+  import("./features/transfers/TransferPage").then((m) => ({
+    default: m.TransferPage,
+  })),
+);
+const LoansPage = lazy(() =>
+  import("./features/loans/LoansPage").then((m) => ({ default: m.LoansPage })),
+);
+const LoanDetailPage = lazy(() =>
+  import("./features/loans/LoanDetailPage").then((m) => ({
+    default: m.LoanDetailPage,
+  })),
+);
 
 export function App() {
   return (
@@ -20,14 +46,12 @@ export function App() {
       </Route>
       <Route element={<RequireAuth />}>
         <Route element={<AppLayout />}>
-          <Route index element={<ComingSoon title="Dashboard" />} />
-          <Route path="accounts" element={<ComingSoon title="Accounts" />} />
-          <Route
-            path="transactions"
-            element={<ComingSoon title="Transactions" />}
-          />
-          <Route path="transfer" element={<ComingSoon title="Send money" />} />
-          <Route path="loans" element={<ComingSoon title="Loans" />} />
+          <Route index element={<DashboardPage />} />
+          <Route path="accounts" element={<AccountsPage />} />
+          <Route path="transactions" element={<TransactionsPage />} />
+          <Route path="transfer" element={<TransferPage />} />
+          <Route path="loans" element={<LoansPage />} />
+          <Route path="loans/:id" element={<LoanDetailPage />} />
         </Route>
       </Route>
       <Route path="*" element={<NotFoundPage />} />
