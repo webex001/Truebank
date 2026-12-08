@@ -1,0 +1,38 @@
+# Local development and "run everything" setup.
+#   npm run db:up          -> starts only Postgres (for `npm run dev`)
+#   docker compose up      -> starts Postgres + the production app image on http://localhost:4000
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: truebank
+      POSTGRES_PASSWORD: truebank
+      POSTGRES_DB: truebank
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U truebank"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  app:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: 4000
+      DATABASE_URL: postgresql://truebank:truebank@db:5432/truebank
+      # Local-only secret. Real deployments set their own (see docs/AWS_DEPLOYMENT.md).
+      JWT_SECRET: local-docker-secret-change-me-in-any-real-deployment
+      COOKIE_SECURE: "false"
+      SEED_ON_START: "true"
+    ports:
+      - "4000:4000"
+
+volumes:
+  pgdata:

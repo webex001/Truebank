@@ -1,0 +1,14 @@
+node_modules/
+dist/
+coverage/
+.env
+.env.*
+!.env.example
+*.log
+.DS_Store
+
+# Playwright and Lighthouse output
+apps/web/test-results/
+apps/web/playwright-report/
+apps/web/blob-report/
+.lighthouseci/

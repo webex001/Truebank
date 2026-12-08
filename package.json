@@ -1,0 +1,36 @@
+{
+  "name": "truebank",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Truebank: a full-stack banking and finance management app built with React, TypeScript, MUI, Node.js and PostgreSQL.",
+  "workspaces": [
+    "apps/api",
+    "apps/web"
+  ],
+  "engines": {
+    "node": ">=20.11"
+  },
+  "scripts": {
+    "db:up": "docker compose up -d db",
+    "db:down": "docker compose down",
+    "dev": "concurrently -k -n api,web -c blue,magenta \"npm run dev -w apps/api\" \"npm run dev -w apps/web\"",
+    "build": "npm run build -w apps/web && npm run build -w apps/api",
+    "start": "npm run start -w apps/api",
+    "lint": "eslint .",
+    "typecheck": "npm run typecheck --workspaces",
+    "test": "npm run test --workspaces",
+    "e2e": "npm run e2e -w apps/web",
+    "gen:api-types": "openapi-typescript apps/api/openapi.yaml -o apps/web/src/api/schema.d.ts"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.17.0",
+    "concurrently": "^9.1.0",
+    "eslint": "^9.17.0",
+    "eslint-plugin-jsx-a11y": "^6.10.2",
+    "eslint-plugin-react-hooks": "^5.1.0",
+    "globals": "^15.14.0",
+    "openapi-typescript": "^7.4.4",
+    "typescript": "~5.7.2",
+    "typescript-eslint": "^8.18.1"
+  }
+}
