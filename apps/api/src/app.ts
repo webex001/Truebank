@@ -12,6 +12,8 @@ import { recipientsRouter } from "./modules/recipients/routes";
 import { transactionsRouter } from "./modules/transactions/routes";
 import { transfersRouter } from "./modules/transfers/routes";
 import { eventsRouter } from "./realtime/routes";
+import { dashboardRouter } from "./modules/dashboard/routes";
+import { loansRouter } from "./modules/loans/routes";
 
 export function createApp() {
   const app = express();
@@ -57,6 +59,8 @@ export function createApp() {
   api.use("/transactions", requireAuth, transactionsRouter);
   api.use("/recipients", requireAuth, recipientsRouter);
   api.use("/transfers", requireAuth, transfersRouter);
+  api.use("/loans", requireAuth, loansRouter);
+  api.use("/dashboard", requireAuth, dashboardRouter);
   api.use(notFound);
   app.use("/api", api);
 
