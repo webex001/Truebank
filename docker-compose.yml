@@ -27,8 +27,10 @@ services:
       NODE_ENV: production
       PORT: 4000
       DATABASE_URL: postgresql://truebank:truebank@db:5432/truebank
-      # Local-only secret. Real deployments set their own (see docs/AWS_DEPLOYMENT.md).
-      JWT_SECRET: local-docker-secret-change-me-in-any-real-deployment
+      # Signs session tokens: anyone who knows it can sign in as any user, so it
+      # is never committed. Set it in your shell or in a git-ignored .env file
+      # next to this one:  echo "JWT_SECRET=$(openssl rand -base64 48)" >> .env
+      JWT_SECRET: ${JWT_SECRET:-} # unset: the app refuses to start and says so
       COOKIE_SECURE: "false"
       SEED_ON_START: "true"
     ports:
