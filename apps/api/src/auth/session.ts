@@ -12,6 +12,8 @@ const SESSION_HOURS = 8;
 declare module "express-serve-static-core" {
   interface Request {
     userId?: string;
+    /** When the session token expires (ms since epoch). */
+    sessionExpiresAt?: number;
   }
 }
 
@@ -32,13 +34,17 @@ export function clearSession(res: Response) {
   res.clearCookie(COOKIE_NAME, { path: "/" });
 }
 
-function readSession(req: Request): string | null {
+function readSession(
+  req: Request,
+): { userId: string; expiresAt: number } | null {
   const token: unknown = req.cookies?.[COOKIE_NAME];
   if (typeof token !== "string") return null;
   try {
     const payload = jwt.verify(token, config.JWT_SECRET);
-    return typeof payload === "object" && typeof payload.sub === "string"
-      ? payload.sub
+    return typeof payload === "object" &&
+      typeof payload.sub === "string" &&
+      typeof payload.exp === "number"
+      ? { userId: payload.sub, expiresAt: payload.exp * 1000 }
       : null;
   } catch {
     return null;
@@ -46,9 +52,10 @@ function readSession(req: Request): string | null {
 }
 
 export const requireAuth: RequestHandler = (req, _res, next) => {
-  const userId = readSession(req);
-  if (!userId) throw new AppError(401, "UNAUTHENTICATED", "Please sign in");
-  req.userId = userId;
+  const session = readSession(req);
+  if (!session) throw new AppError(401, "UNAUTHENTICATED", "Please sign in");
+  req.userId = session.userId;
+  req.sessionExpiresAt = session.expiresAt;
   next();
 };
 
