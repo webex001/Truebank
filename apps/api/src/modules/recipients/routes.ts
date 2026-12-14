@@ -1,10 +1,34 @@
 import { Router } from "express";
+import rateLimit from "express-rate-limit";
 import { z } from "zod";
 import { currentUserId } from "../../auth/session";
 import { prisma } from "../../db";
 import { AppError } from "../../lib/error";
 
 export const recipientsRouter = Router();
+
+// Each lookup says whether an email belongs to a customer and shows their
+// name, so without a cap any signed-in user could list the customer base.
+// Keyed on the user (this router sits behind requireAuth), not the IP.
+export const MAX_LOOKUPS_PER_USER = 20;
+recipientsRouter.use(
+  "/lookup",
+  rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit: MAX_LOOKUPS_PER_USER,
+    keyGenerator: (req) => `user:${currentUserId(req)}`,
+    standardHeaders: "draft-7",
+    legacyHeaders: false,
+    handler: (_req, res) => {
+      res.status(429).json({
+        error: {
+          code: "RATE_LIMITED",
+          message: "Too many payee checks. Try again later.",
+        },
+      });
+    },
+  }),
+);
 
 /**
  * A simple "Confirmation of Payee" check: before sending money, show the payer

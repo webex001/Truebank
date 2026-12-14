@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { beforeEach, describe, expect, it } from "vitest";
 import { prisma } from "../src/db";
+import { MAX_LOOKUPS_PER_USER } from "../src/modules/recipients/routes";
 import { balanceOf, expectLedgerConsistent, resetDb, signUp } from "./helpers";
 
 beforeEach(resetDb);
@@ -189,6 +190,21 @@ describe("GET /api/recipients/lookup", () => {
       displayName: "Bob U.",
       currencies: ["EUR", "GBP"],
     });
+  });
+
+  it("caps lookups per user, so the customer list can't be enumerated", async () => {
+    const mallory = await signUp("Mallory");
+    const alice = await signUp("Alice");
+    const lookup = (agent: typeof mallory.agent, n: number) =>
+      agent.get(`/api/recipients/lookup?email=guess${n}%40example.com`);
+
+    for (let i = 0; i < MAX_LOOKUPS_PER_USER; i++)
+      await lookup(mallory.agent, i).expect(404);
+    const blocked = await lookup(mallory.agent, 999).expect(429);
+    expect(blocked.body.error.code).toBe("RATE_LIMITED");
+
+    // Another customer is unaffected.
+    await lookup(alice.agent, 0).expect(404);
   });
 });
 
