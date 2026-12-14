@@ -16,6 +16,19 @@ const schema = z.object({
   // Real cards take 1-3 days; the demo default is 2 minutes.
   CARD_SETTLEMENT_DELAY_MS: z.coerce.number().int().min(0).default(120_000),
   SEED_ON_START: bool.default("false"),
+  // Which proxies may set X-Forwarded-For. req.ip, and so the login rate
+  // limit, comes from that header only for these. Leave at 0 when clients
+  // reach the app directly, or anyone can pick their own IP per request.
+  // Behind a load balancer use its hop count (e.g. 1) or its addresses
+  // (e.g. "loopback, 10.0.0.0/8"). "true" is refused: it trusts any client.
+  TRUST_PROXY: z
+    .string()
+    .trim()
+    .default("0")
+    .refine((v) => v !== "true", {
+      message: 'TRUST_PROXY=true trusts every client; use a hop count or proxy addresses',
+    })
+    .transform((v) => (v === "false" ? 0 : /^\d+$/.test(v) ? Number(v) : v)),
   WEB_DIST_DIR: z.string().optional(),
 });
 

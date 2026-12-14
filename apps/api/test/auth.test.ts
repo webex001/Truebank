@@ -105,4 +105,19 @@ describe("auth", () => {
       .set("Cookie", "tb_session=not.a.real.token")
       .expect(401);
   });
+
+  it("does not let a client pick its rate-limit bucket with X-Forwarded-For", async () => {
+    const attempt = (forwardedFor: string) =>
+      request(app)
+        .post("/api/auth/login")
+        .set("X-Forwarded-For", forwardedFor)
+        .send({ email: "nobody@example.com", password: "WrongPassword1" });
+    // draft-7 header, e.g. "limit=1000, remaining=997, reset=900"
+    const remaining = (res: request.Response) =>
+      Number(/remaining=(\d+)/.exec(String(res.headers["ratelimit"]))?.[1]);
+
+    const first = remaining(await attempt("203.0.113.1"));
+    const second = remaining(await attempt("203.0.113.2"));
+    expect(second).toBe(first - 1);
+  });
 });

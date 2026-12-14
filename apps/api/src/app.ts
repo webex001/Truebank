@@ -26,7 +26,7 @@ const openApiPath = path.resolve(here, "../openapi.yaml");
 
 export function createApp() {
   const app = express();
-  app.set("trust proxy", 1);
+  app.set("trust proxy", config.TRUST_PROXY);
   app.disable("x-powered-by");
 
   app.use(
