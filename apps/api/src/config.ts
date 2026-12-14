@@ -26,7 +26,8 @@ const schema = z.object({
     .trim()
     .default("0")
     .refine((v) => v !== "true", {
-      message: 'TRUST_PROXY=true trusts every client; use a hop count or proxy addresses',
+      message:
+        "TRUST_PROXY=true trusts every client; use a hop count or proxy addresses",
     })
     .transform((v) => (v === "false" ? 0 : /^\d+$/.test(v) ? Number(v) : v)),
   WEB_DIST_DIR: z.string().optional(),

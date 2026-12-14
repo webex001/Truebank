@@ -1,5 +1,6 @@
 import request from "supertest";
 import { beforeEach, describe, expect, it } from "vitest";
+import { MAX_FAILED_LOGINS_PER_EMAIL } from "../src/auth/routes";
 import { app, resetDb, signUp } from "./helpers";
 
 beforeEach(resetDb);
@@ -119,5 +120,29 @@ describe("auth", () => {
     const first = remaining(await attempt("203.0.113.1"));
     const second = remaining(await attempt("203.0.113.2"));
     expect(second).toBe(first - 1);
+  });
+
+  it("locks an email after repeated wrong passwords, without affecting other accounts", async () => {
+    const victim = await signUp("Victim");
+    const other = await signUp("Other");
+    const login = (email: string, password: string) =>
+      request(app).post("/api/auth/login").send({ email, password });
+
+    for (let i = 0; i < MAX_FAILED_LOGINS_PER_EMAIL; i++)
+      await login(victim.email, "WrongPassword1").expect(401);
+
+    // Even the right password is refused for now, and a different case of the
+    // same email lands in the same bucket.
+    await login(victim.email.toUpperCase(), "CorrectHorse9").expect(429);
+    await login(other.email, "CorrectHorse9").expect(200);
+  });
+
+  it("does not count successful sign-ins towards the per-email limit", async () => {
+    const { email } = await signUp("Regular");
+    for (let i = 0; i < MAX_FAILED_LOGINS_PER_EMAIL + 2; i++)
+      await request(app)
+        .post("/api/auth/login")
+        .send({ email, password: "CorrectHorse9" })
+        .expect(200);
   });
 });

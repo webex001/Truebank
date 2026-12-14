@@ -1,5 +1,5 @@
 import bcrypt from "bcryptjs";
-import { Router } from "express";
+import { type Request, type Response, Router } from "express";
 import rateLimit from "express-rate-limit";
 import { z } from "zod";
 import { config } from "../config";
@@ -48,6 +48,16 @@ const WELCOME_EUR_MINOR = 200_00;
 
 export const authRouter = Router();
 
+const rateLimited = (_req: Request, res: Response) => {
+  res.status(429).json({
+    error: {
+      code: "RATE_LIMITED",
+      message: "Too many attempts. Try again later.",
+    },
+  });
+};
+
+// Per client IP: slows down one machine hammering sign-in or sign-up.
 authRouter.use(
   ["/login", "/register"],
   rateLimit({
@@ -55,14 +65,27 @@ authRouter.use(
     limit: config.NODE_ENV === "test" ? 1000 : 20,
     standardHeaders: "draft-7",
     legacyHeaders: false,
-    handler: (_req, res) => {
-      res.status(429).json({
-        error: {
-          code: "RATE_LIMITED",
-          message: "Too many attempts. Try again later.",
-        },
-      });
+    handler: rateLimited,
+  }),
+);
+
+// Per account: the IP limit alone lets an attacker with many addresses keep
+// guessing one customer's password. Only failed attempts count, so the owner
+// signing in normally is never limited.
+export const MAX_FAILED_LOGINS_PER_EMAIL = 5;
+authRouter.post(
+  "/login",
+  rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit: MAX_FAILED_LOGINS_PER_EMAIL,
+    skipSuccessfulRequests: true,
+    keyGenerator: (req) => {
+      const parsed = email.safeParse(req.body?.email);
+      return `email:${parsed.success ? parsed.data : ""}`;
     },
+    standardHeaders: false,
+    legacyHeaders: false,
+    handler: rateLimited,
   }),
 );
 
