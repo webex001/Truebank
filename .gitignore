@@ -12,3 +12,5 @@ apps/web/test-results/
 apps/web/playwright-report/
 apps/web/blob-report/
 .lighthouseci/
+# Local Claude Code skills and settings
+.claude/
