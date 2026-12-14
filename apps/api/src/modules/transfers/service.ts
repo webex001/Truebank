@@ -96,10 +96,10 @@ export async function createTransfer(userId: string, input: TransferInput) {
           accountId: from.id,
           amountMinor: -input.amountMinor,
           currency: from.currency,
-          description:
-            input.reference ||
-            `Payment to ${recipient.firstName} ${recipient.lastName}`,
-          counterparty: `${recipient.firstName} ${recipient.lastName}`,
+          description: input.reference || `Payment to ${maskedName(recipient)}`,
+          // The payer only ever sees the payee's last initial, as in the
+          // Confirmation of Payee lookup.
+          counterparty: maskedName(recipient),
           category: "TRANSFERS",
           type: "TRANSFER_OUT",
           transferId: transfer.id,
@@ -189,6 +189,11 @@ async function findByIdempotencyKey(userId: string, input: TransferInput) {
   return toTransferResponse(t, t.toAccount.user, t.fromAccount.balanceMinor);
 }
 
+/** "Bob Smith" -> "Bob S.": what a payer may see of a payee. */
+function maskedName(u: { firstName: string; lastName: string }) {
+  return `${u.firstName} ${u.lastName.charAt(0)}.`;
+}
+
 function toTransferResponse(
   t: {
     id: string;
@@ -205,7 +210,7 @@ function toTransferResponse(
     amountMinor: t.amountMinor,
     currency: t.currency,
     reference: t.reference,
-    recipientName: `${recipient.firstName} ${recipient.lastName.charAt(0)}.`,
+    recipientName: maskedName(recipient),
     fromBalanceMinor,
     createdAt: t.createdAt.toISOString(),
   };

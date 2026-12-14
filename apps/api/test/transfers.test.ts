@@ -45,6 +45,16 @@ describe("POST /api/transfers", () => {
       type: "TRANSFER_IN",
       counterparty: "Alice User",
     });
+
+    // The payer's statement shows only the payee's last initial.
+    const aliceTx = await alice.agent
+      .get(`/api/transactions?accountId=${alice.gbp.id}`)
+      .expect(200);
+    expect(aliceTx.body.items[0]).toMatchObject({
+      type: "TRANSFER_OUT",
+      counterparty: "Bob U.",
+    });
+    expect(JSON.stringify(aliceTx.body)).not.toContain("Bob User");
     await expectLedgerConsistent();
   });
 
