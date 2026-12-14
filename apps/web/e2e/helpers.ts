@@ -11,6 +11,8 @@ export const SAM = {
   email: "sam@truebank.dev",
   firstName: "Sam",
   fullName: "Sam Patel",
+  /** What a payer sees of Sam: last initial only (Confirmation of Payee). */
+  maskedName: "Sam P.",
 };
 
 export async function signInAsDemo(page: Page) {

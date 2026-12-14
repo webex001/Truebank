@@ -48,7 +48,7 @@ test("a payment leaves one customer and arrives with the other", async ({
 
   await page.getByLabel("Recipient’s email").fill(SAM.email);
   await page.getByRole("button", { name: "Check" }).click();
-  await expect(page.getByText("You’re paying Sam P.")).toBeVisible();
+  await expect(page.getByText(`You’re paying ${SAM.maskedName}`)).toBeVisible();
   await page.getByLabel("Amount").fill(amount);
   await page.getByLabel("Reference (optional)").fill("E2E test");
   await page.getByRole("button", { name: "Review payment" }).click();
@@ -59,7 +59,7 @@ test("a payment leaves one customer and arrives with the other", async ({
     page.getByRole("heading", { name: "Payment sent" }),
   ).toBeVisible();
   await expect(
-    page.getByText(`${shown} has been sent to Sam P.`),
+    page.getByText(`${shown} has been sent to ${SAM.maskedName}`),
   ).toBeVisible();
 
   await page.getByRole("link", { name: "View transactions" }).click();
@@ -68,7 +68,9 @@ test("a payment leaves one customer and arrives with the other", async ({
     .getByRole("table")
     .getByRole("row")
     .filter({ hasText: `-${shown}` });
-  await expect(sent).toContainText(SAM.fullName);
+  // The payer only ever sees the payee's last initial.
+  await expect(sent).toContainText(SAM.maskedName);
+  await expect(sent).not.toContainText(SAM.fullName);
   await expect(sent).not.toContainText("Pending");
 
   await signOut(page);
