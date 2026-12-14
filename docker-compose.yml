@@ -9,7 +9,9 @@ services:
       POSTGRES_PASSWORD: truebank
       POSTGRES_DB: truebank
     ports:
-      - "5432:5432"
+      # Localhost only: the credentials above are public, so don't expose the
+      # database to the rest of the network. The app reaches it as db:5432.
+      - "127.0.0.1:5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
