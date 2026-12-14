@@ -122,9 +122,21 @@ function applyLedger(
 ) {
   let balance = 0;
   const rows = [];
-  const past = events.filter((e) => e.date <= now); // e.g. "today at 7pm" when it's only 1pm
-  for (const e of past.sort((a, b) => a.date.getTime() - b.date.getTime())) {
-    if (e.optional && balance + e.amountMinor < 0) continue;
+  const past = events
+    .filter((e) => e.date <= now) // e.g. "today at 7pm" when it's only 1pm
+    .sort((a, b) => a.date.getTime() - b.date.getTime());
+  // reserve[i]: balance needed before event i so that every mandatory event from
+  // i onwards clears. Optional card payments may only spend above it, otherwise
+  // early spending can leave a later direct debit or loan repayment unpayable.
+  const reserve = new Array<number>(past.length + 1).fill(0);
+  for (let i = past.length - 1; i >= 0; i--) {
+    const e = past[i]!;
+    reserve[i] = e.optional
+      ? reserve[i + 1]!
+      : Math.max(0, reserve[i + 1]! - e.amountMinor);
+  }
+  for (const [i, e] of past.entries()) {
+    if (e.optional && balance + e.amountMinor < reserve[i + 1]!) continue;
     if (balance + e.amountMinor < 0)
       throw new Error(`Seed would overdraw account: ${e.description}`);
     balance += e.amountMinor;
@@ -187,7 +199,7 @@ export async function seed(prisma: PrismaClient, now = new Date()) {
     const events: LedgerEvent[] = [
       {
         date: historyStart,
-        amountMinor: 1_500_00,
+        amountMinor: 2_500_00,
         description: "Opening balance",
         counterparty: "Truebank",
         category: "INCOME",
